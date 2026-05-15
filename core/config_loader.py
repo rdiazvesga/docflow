@@ -15,30 +15,28 @@ from pydantic import BaseModel
 logger = logging.getLogger(__name__)
 
 
-# ── Modelos Pydantic ──────────────────────────────────────────────────
-
 class FieldDefinition(BaseModel):
     """Define un campo a extraer del documento."""
     name:        str
     description: str
-    type:        str              # string | number | date | boolean
-    required:    bool  = True
-    example:     Optional[Any] = None   # puede ser str, int, float, etc.
+    type:        str
+    required:    bool        = True
+    example:     Optional[Any] = None
 
 
 class ValidationRule(BaseModel):
     """Regla de validación para un campo."""
     field:      str
-    rule:       str               # expresión Python evaluable
+    rule:       str
     message:    str
     depends_on: Optional[str] = None
 
 
 class ExcelReportConfig(BaseModel):
-    enabled:           bool       = True
-    filename_template: str        = "reporte_{client_id}_{date}.xlsx"
-    sheet_name:        str        = "Documentos"
-    columns:           list[str]  = []
+    enabled:           bool      = True
+    filename_template: str       = "reporte_{client_id}_{date}.xlsx"
+    sheet_name:        str       = "Documentos"
+    columns:           list[str] = []
 
 
 class SummaryConfig(BaseModel):
@@ -65,11 +63,11 @@ class ClientInfo(BaseModel):
 
 
 class ClientConfig(BaseModel):
-    """Configuración completa de un cliente. Inmutable una vez cargada."""
+    """Configuración completa de un cliente."""
     client:     ClientInfo
     extraction: ExtractionConfig
-    validation: dict              = {}   # raw dict para el rules engine
-    reporting:  ReportingConfig   = ReportingConfig()
+    validation: dict           = {}
+    reporting:  ReportingConfig = ReportingConfig()
 
     @property
     def field_names(self) -> list[str]:
@@ -85,8 +83,6 @@ class ClientConfig(BaseModel):
         return [ValidationRule(**r) for r in raw_rules]
 
 
-# ── Loader ─────────────────────────────────────────────────────────────
-
 class ConfigLoader:
     """
     Carga y cachea configuraciones de clientes desde archivos YAML.
@@ -94,7 +90,6 @@ class ConfigLoader:
     Example:
         loader = ConfigLoader(clients_dir=Path("clients"))
         config = loader.load("demo")
-        print(config.client.name)
     """
 
     def __init__(self, clients_dir: Path):
@@ -102,19 +97,7 @@ class ConfigLoader:
         self._cache: dict[str, ClientConfig] = {}
 
     def load(self, client_id: str) -> ClientConfig:
-        """
-        Carga la configuración de un cliente.
-
-        Args:
-            client_id: Nombre del directorio del cliente dentro de clients_dir.
-
-        Returns:
-            ClientConfig tipado y validado.
-
-        Raises:
-            FileNotFoundError: si el directorio o config.yaml no existe.
-            ValueError: si el YAML tiene estructura inválida.
-        """
+        """Carga la configuración de un cliente."""
         if client_id in self._cache:
             return self._cache[client_id]
 
@@ -138,15 +121,14 @@ class ConfigLoader:
 
         self._cache[client_id] = config
         logger.info(
-            "Config cargada: %s (%s) — %d campos a extraer",
-            config.client.name,
-            client_id,
+            "Config cargada: %s (%s) — %d campos",
+            config.client.name, client_id,
             len(config.extraction.fields),
         )
         return config
 
     def list_clients(self) -> list[str]:
-        """Lista los clientes disponibles en clients_dir."""
+        """Lista los clientes disponibles."""
         if not self.clients_dir.exists():
             return []
         return [
