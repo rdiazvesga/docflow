@@ -181,3 +181,142 @@ class TestPDFReader:
         from core.ingestion.pdf_reader import PDFReader
         result = PDFReader().read(sample_pdf_path)
         assert result.is_empty is False
+
+# ── Tests RulesEngine ──────────────────────────────────────────────────
+
+class TestRulesEngine:
+
+    def test_valid_fields_pass(self, loaded_config):
+        from core.validation.rules_engine import RulesEngine
+        fields = {
+            "numero_factura": "FV-001",
+            "total":          1000000.0,
+            "nombre_emisor":  "Test S.A.S.",
+        }
+        report = RulesEngine().validate(loaded_config, fields)
+        assert report.status == "OK"
+        assert report.error_count == 0
+
+    def test_missing_required_field(self, loaded_config):
+        from core.validation.rules_engine import RulesEngine
+        fields = {
+            "numero_factura": None,
+            "total":          1000000.0,
+            "nombre_emisor":  None,
+        }
+        report = RulesEngine().validate(loaded_config, fields)
+        assert report.status == "ERROR"
+        assert "numero_factura" in report.missing_required
+
+    def test_rule_violation_produces_warning(self, loaded_config):
+        from core.validation.rules_engine import RulesEngine
+        fields = {
+            "numero_factura": "FV-001",
+            "total":          -500.0,
+            "nombre_emisor":  "Test",
+        }
+        report = RulesEngine().validate(loaded_config, fields)
+        assert report.warning_count >= 1
+
+    def test_optional_missing_field_is_ok(self, loaded_config):
+        from core.validation.rules_engine import RulesEngine
+        fields = {
+            "numero_factura": "FV-001",
+            "total":          1000000.0,
+            "nombre_emisor":  None,
+        }
+        report = RulesEngine().validate(loaded_config, fields)
+        assert report.status == "OK"
+
+    def test_eval_rule_safe(self):
+        from core.validation.rules_engine import RulesEngine
+        engine = RulesEngine()
+        passed, err = engine._eval_rule("value >= 0", 100, {})
+        assert passed is True and err is None
+
+        passed, err = engine._eval_rule("value >= subtotal", 1000, {"subtotal": 800})
+        assert passed is True
+
+
+# ── Tests PromptBuilder ────────────────────────────────────────────────
+
+class TestPromptBuilder:
+
+    def test_build_returns_two_messages(self, loaded_config):
+        from core.extraction.prompt_builder import PromptBuilder
+        system, user = PromptBuilder().build(loaded_config, "texto de prueba")
+        assert len(system) > 50
+        assert len(user)   > 50
+
+    def test_system_message_contains_doc_type(self, loaded_config):
+        from core.extraction.prompt_builder import PromptBuilder
+        system, _ = PromptBuilder().build(loaded_config, "texto")
+        assert "factura" in system.lower()
+
+    def test_user_message_contains_all_fields(self, loaded_config):
+        from core.extraction.prompt_builder import PromptBuilder
+        _, user = PromptBuilder().build(loaded_config, "texto")
+        for name in loaded_config.field_names:
+            assert name in user
+
+    def test_text_truncation(self, loaded_config):
+        from core.extraction.prompt_builder import PromptBuilder
+        _, user = PromptBuilder().build(
+            loaded_config, "a" * 20000, max_text_chars=5000
+        )
+        assert len(user) < 15000
+
+
+# ── Tests LLMExtractor (con mock) ─────────────────────────────────────
+
+class TestLLMExtractor:
+
+    @pytest.fixture
+    def mock_extractor(self):
+        from core.extraction.llm_extractor import LLMExtractor
+        return LLMExtractor(api_key="sk-fake-key-for-tests")
+
+    def test_extract_with_mocked_api(self, mock_extractor, loaded_config):
+        from unittest.mock import MagicMock, patch
+        mock_response = MagicMock()
+        mock_response.choices[0].message.content = json.dumps({
+            "numero_factura": "FV-TEST-001",
+            "total":          5000000,
+            "nombre_emisor":  "Empresa Test S.A.S.",
+        })
+        mock_response.usage.prompt_tokens     = 500
+        mock_response.usage.completion_tokens = 100
+
+        with patch.object(
+            mock_extractor.client.chat.completions,
+            "create",
+            return_value=mock_response,
+        ):
+            result = mock_extractor.extract(loaded_config, "texto de factura")
+
+        assert result.success is True
+        assert result.fields["numero_factura"] == "FV-TEST-001"
+        assert result.fields["total"] == 5000000.0
+        assert result.tokens_used == 600
+
+    def test_empty_text_returns_error(self, mock_extractor, loaded_config):
+        result = mock_extractor.extract(loaded_config, "")
+        assert result.success is False
+        assert result.error is not None
+
+    def test_invalid_json_handled(self, mock_extractor, loaded_config):
+        from unittest.mock import MagicMock, patch
+        mock_response = MagicMock()
+        mock_response.choices[0].message.content = "respuesta no json"
+        mock_response.usage.prompt_tokens     = 100
+        mock_response.usage.completion_tokens = 20
+
+        with patch.object(
+            mock_extractor.client.chat.completions,
+            "create",
+            return_value=mock_response,
+        ):
+            result = mock_extractor.extract(loaded_config, "texto válido")
+
+        assert result.success is True
+        assert isinstance(result.fields, dict)
