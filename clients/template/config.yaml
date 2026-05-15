@@ -1,0 +1,49 @@
+# Plantilla para nuevos clientes
+# Copiar carpeta: cp -r clients/template clients/{nombre_cliente}
+
+client:
+  name: "Nombre del Cliente"
+  id: "nombre_cliente"
+  document_type: "tipo_documento"
+  language: "es"
+  description: "Descripción del tipo de documento"
+
+extraction:
+  document_description: |
+    Describe aquí el documento con detalle.
+    Qué secciones tiene, qué información contiene,
+    y cualquier particularidad del formato.
+
+  fields:
+    - name: campo_texto
+      description: "Descripción clara del campo"
+      type: string
+      required: true
+      example: "valor de ejemplo"
+
+    - name: campo_numerico
+      description: "Valor numérico del documento"
+      type: number
+      required: true
+      example: 1000000
+
+    - name: campo_opcional
+      description: "Campo que puede no estar presente"
+      type: string
+      required: false
+
+validation:
+  rules:
+    - field: campo_numerico
+      rule: "value >= 0"
+      message: "El valor no puede ser negativo"
+
+reporting:
+  excel:
+    enabled: true
+    filename_template: "reporte_{client_id}_{date}.xlsx"
+    sheet_name: "Documentos"
+    columns:
+      - campo_texto
+      - campo_numerico
+      - campo_opcional

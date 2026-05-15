@@ -1,0 +1,126 @@
+client:
+  name: "Demo - Facturas Colombia"
+  id: "demo"
+  document_type: "factura_venta"
+  language: "es"
+  description: "Facturas de venta colombianas"
+
+extraction:
+  document_description: |
+    Factura de venta o factura electrónica colombiana.
+    Contiene datos del emisor, datos del cliente receptor,
+    tabla de items o servicios, y totales con subtotal, IVA y total.
+    Los valores monetarios están en pesos colombianos (COP).
+
+  fields:
+    - name: numero_factura
+      description: "Número único de la factura. Puede tener prefijos como FV-, SEIG-, FE-"
+      type: string
+      required: true
+      example: "FV-2024-00847"
+
+    - name: fecha_emision
+      description: "Fecha de emisión en formato DD/MM/YYYY"
+      type: string
+      required: true
+      example: "15/03/2024"
+
+    - name: fecha_vencimiento
+      description: "Fecha límite de pago en formato DD/MM/YYYY. Null si no aparece."
+      type: string
+      required: false
+      example: "15/04/2024"
+
+    - name: nit_emisor
+      description: "NIT del proveedor que emite la factura, sin puntos ni guiones"
+      type: string
+      required: true
+      example: "9004567893"
+
+    - name: nombre_emisor
+      description: "Nombre o razón social de quien emite la factura"
+      type: string
+      required: true
+      example: "Suministros Tecnológicos del Norte S.A.S."
+
+    - name: nit_receptor
+      description: "NIT del cliente que recibe la factura, sin puntos ni guiones"
+      type: string
+      required: false
+      example: "8302156741"
+
+    - name: nombre_receptor
+      description: "Nombre o razón social del cliente receptor"
+      type: string
+      required: false
+      example: "Instituto Educativo San José S.A.S."
+
+    - name: subtotal
+      description: "Subtotal antes de impuestos en pesos colombianos, solo número"
+      type: number
+      required: true
+      example: 15600000
+
+    - name: iva
+      description: "Valor del IVA en pesos colombianos, solo número. 0 si no aplica."
+      type: number
+      required: false
+      example: 2964000
+
+    - name: total
+      description: "Total final a pagar en pesos colombianos, solo número"
+      type: number
+      required: true
+      example: 18564000
+
+    - name: concepto_principal
+      description: "Descripción breve del bien o servicio principal facturado"
+      type: string
+      required: false
+      example: "Equipos de cómputo y servicios de instalación"
+
+    - name: forma_pago
+      description: "Forma o condición de pago indicada en la factura"
+      type: string
+      required: false
+      example: "Crédito 30 días"
+
+validation:
+  rules:
+    - field: total
+      rule: "value >= 0"
+      message: "El total no puede ser negativo"
+
+    - field: subtotal
+      rule: "value >= 0"
+      message: "El subtotal no puede ser negativo"
+
+    - field: total
+      rule: "value >= subtotal"
+      message: "El total no puede ser menor al subtotal"
+      depends_on: subtotal
+
+reporting:
+  excel:
+    enabled: true
+    filename_template: "facturas_{client_id}_{date}.xlsx"
+    sheet_name: "Facturas"
+    columns:
+      - numero_factura
+      - fecha_emision
+      - fecha_vencimiento
+      - nombre_emisor
+      - nit_emisor
+      - nombre_receptor
+      - subtotal
+      - iva
+      - total
+      - concepto_principal
+      - forma_pago
+
+  summary:
+    enabled: true
+    metrics:
+      - total_documentos
+      - total_monto
+      - documentos_con_errores
